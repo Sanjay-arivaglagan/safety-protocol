@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Safety Portal</title>
+  <style>
+    :root{--pink:#e91e63;--muted:#f5f5f5;--card-bg:#fff;--text:#222}
+    html,body{height:100%;margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--text);background:var(--muted)}
+    .site-header{background:var(--pink);color:#fff;padding:36px 12px 28px;text-align:center}
+    .site-header h1{margin:0;font-size:28px}
+    .site-header p{margin:6px 0 0;opacity:.9}
+    .container{max-width:1100px;margin:24px auto;padding:0 16px}
+    .card{background:var(--card-bg);border-radius:8px;padding:22px;margin-bottom:18px;box-shadow:0 0 0 1px rgba(0,0,0,0.03)}
+    .section-title{font-size:20px;margin:0 0 8px}
+    label{display:block;margin-bottom:6px;font-size:14px;color:#555}
+    input[type="text"]{width:100%;padding:10px;border:1px solid #ccc;border-radius:4px}
+    .sos-btn{display:inline-flex;align-items:center;background:#d32f2f;color:#fff;border:none;padding:12px 18px;border-radius:6px;font-size:16px;cursor:pointer}
+    .sos-btn .icon{margin-right:10px;font-size:18px}
+    .status{margin-top:12px;color:#b00020}
+    .columns{display:flex;gap:18px;flex-wrap:wrap}
+    .col{flex:1;min-width:280px}
+    ul{margin:6px 0 0 18px}
+    @media(max-width:640px){.columns{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <h1>Safety Portal</h1>
+    <p>Your safety is our priority</p>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h2 class="section-title">Emergency Help</h2>
+      <label for="to">Trusted contact (phone):</label>
+      <input id="to" type="text" placeholder="+79XXXXXXXXX" value="+7904568248" />
+
+      <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button id="send" class="sos-btn"><span class="icon">🚨</span> SOS Emergency</button>
+      </div>
+
+      <div class="status" id="status">&nbsp;</div>
+    </section>
+
+    <section class="card">
+      <h3 class="section-title">Emergency Contacts</h3>
+      <div class="columns">
+        <div class="col">
+          <ul>
+            <li>Police: <strong style="color:var(--pink)">100</strong></li>
+            <li>Women Helpline: <strong style="color:var(--pink)">1091</strong></li>
+            <li>Ambulance: <strong style="color:var(--pink)">108</strong></li>
+            <li>Fire service: <strong style="color:var(--pink)">101</strong></li>
+            <li>Medical help (pregnant women & infants): <strong style="color:var(--pink)">102</strong></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3 class="section-title">Safety Tips</h3>
+      <ul>
+        <li>Always inform someone before going out alone.</li>
+        <li>Keep emergency numbers on speed dial.</li>
+        <li>Avoid poorly lit or isolated areas.</li>
+        <li>Trust your instincts — if it feels unsafe, leave.</li>
+        <li>Carry self-defense tools if legal in your area.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    const btn = document.getElementById('send');
+    const status = document.getElementById('status');
+
+    // Single-button behavior: on first click, get current location, send SOS with location,
+    // then start live location updates (watchPosition) sending periodic SMS until stopped.
+    let watchId = null;
+    let isActive = false;
+
+    btn.addEventListener('click', async () => {
+      if (!navigator.geolocation) {
+        status.style.color = '#b00020';
+        status.textContent = 'Geolocation not supported by your browser.';
+        return;
+      }
+
+      if (!isActive) {
+        // start: get one-shot position first
+        btn.disabled = true;
+        status.style.color = '#333';
+        status.textContent = 'Obtaining location...';
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+          const link = `https://maps.google.com/?q=${pos.coords.latitude},${pos.coords.longitude}`;
+          const body = `SOS! I am here: ${link} (accuracy ${Math.round(pos.coords.accuracy)}m)`;
+          // send initial SOS
+          await sendSOS(body);
+
+          // start live updates
+          status.style.color = '#333';
+          status.textContent = 'Starting live updates...';
+          watchId = navigator.geolocation.watchPosition(async (p) => {
+            const l = `https://maps.google.com/?q=${p.coords.latitude},${p.coords.longitude}`;
+            const b = `LIVE LOCATION: ${l} (accuracy ${Math.round(p.coords.accuracy)}m)`;
+            await sendSOS(b, true);
+            status.style.color = 'green';
+            status.textContent = `Live: ${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)} (sent ${new Date().toLocaleTimeString()})`;
+          }, (err) => {
+            status.style.color = '#b00020';
+            status.textContent = 'Live location error: ' + err.message;
+          }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+
+          isActive = true;
+          btn.disabled = false;
+          btn.textContent = '⏸ Stop SOS';
+          btn.style.background = '#2e7d32';
+        }, (err) => {
+          btn.disabled = false;
+          status.style.color = '#b00020';
+          status.textContent = 'Unable to get location: ' + err.message;
+        }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+
+      } else {
+        // stop live updates
+        if (watchId != null) navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        isActive = false;
+        btn.textContent = '🚨 SOS Emergency';
+        btn.style.background = '#d32f2f';
+        status.style.color = '#333';
+        status.textContent = 'Live location stopped.';
+      }
+    });
+
+    // Helper to send SOS; if silent=true, don't update UI except errors
+    async function sendSOS(body, silent) {
+      const to = document.getElementById('to').value.trim();
+      if (!silent) {
+        btn.disabled = true;
+        status.style.color = '#333';
+        status.textContent = 'Sending...';
+      }
+      try {
+        const res = await fetch('/sos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to: to || undefined, body })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          if (!silent) {
+            status.style.color = 'green';
+            status.textContent = 'Sent! Message SID: ' + data.sid;
+          }
+        } else {
+          status.style.color = '#b00020';
+          status.textContent = 'Failed to send SMS. See console for details.';
+          console.error('Send failed', data);
+        }
+      } catch (err) {
+        status.style.color = '#b00020';
+        status.textContent = 'Failed to send SMS. See console for details.';
+        console.error('Request error', err);
+      } finally {
+        if (!silent) btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
